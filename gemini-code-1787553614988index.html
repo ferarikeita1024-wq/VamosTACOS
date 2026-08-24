@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>vamos-tacos 注文管理システム</title>
+  <!-- Tailwind CSS (デザイン用) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 min-h-screen p-4 md:p-8 select-none">
+  <div class="max-w-4xl mx-auto">
+    <header class="mb-6 text-center">
+      <h1 class="text-3xl font-bold text-slate-800">vamos-tacos 注文ボード</h1>
+      <p class="text-sm text-slate-500 mt-1">リアルタイム注文・完成カウント管理</p>
+    </header>
+
+    <!-- 商品カード一覧 -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="menu-container">
+      <!-- JavaScriptで動的生成されます -->
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+    // 新しいFirebaseプロジェクト設定
+    const firebaseConfig = {
+      apiKey: "AIzaSyBkWEbsqil4FrKQQpHTuA0ZsW9G_MLa0nM",
+      authDomain: "vamos-tacos-af094.firebaseapp.com",
+      databaseURL: "https://vamos-tacos-af094-default-rtdb.firebaseio.com",
+      projectId: "vamos-tacos-af094",
+      storageBucket: "vamos-tacos-af094.firebasestorage.app",
+      messagingSenderId: "975821990769",
+      appId: "1:975821990769:web:daa3c3db3314981775e4d0",
+      measurementId: "G-QP98EK7XN5"
+    };
+
+    // Firebase 初期化
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // 商品データ構造
+    const items = [
+      { id: "plain", name: "プレーン", color: "bg-amber-50 border-amber-200 text-amber-900", btnAdd: "bg-amber-600 hover:bg-amber-700", btnSub: "bg-amber-200 hover:bg-amber-300 text-amber-900" },
+      { id: "cheese", name: "チーズ", color: "bg-yellow-50 border-yellow-200 text-yellow-900", btnAdd: "bg-yellow-500 hover:bg-yellow-600", btnSub: "bg-yellow-200 hover:bg-yellow-300 text-yellow-900" },
+      { id: "avocado", name: "アボカド", color: "bg-emerald-50 border-emerald-200 text-emerald-900", btnAdd: "bg-emerald-600 hover:bg-emerald-700", btnSub: "bg-emerald-200 hover:bg-emerald-300 text-emerald-900" }
+    ];
+
+    const container = document.getElementById("menu-container");
+
+    // UIの動的生成
+    items.forEach(item => {
+      const card = document.createElement("div");
+      card.className = `${item.color} border-2 rounded-2xl p-6 shadow-md flex flex-col justify-between items-center space-y-6`;
+      card.innerHTML = `
+        <h2 class="text-2xl font-bold">${item.name}</h2>
+        <div class="text-center">
+          <div class="text-xs uppercase tracking-wider text-slate-500 mb-1">未調理の注文数</div>
+          <span id="count-${item.id}" class="text-6xl font-black">0</span>
+          <span class="text-xl font-bold ml-1">個</span>
+        </div>
+        
+        <div class="w-full space-y-3">
+          <!-- 売り子用：注文追加 -->
+          <div class="flex gap-2">
+            <button onclick="updateCount('${item.id}', 1)" class="flex-1 ${item.btnAdd} text-white font-bold py-4 rounded-xl text-lg shadow active:scale-95 transition">
+              +1 注文 (売り子)
+            </button>
+            <button onclick="updateCount('${item.id}', 5)" class="px-4 ${item.btnAdd} opacity-90 text-white font-bold py-4 rounded-xl text-sm shadow active:scale-95 transition">
+              +5
+            </button>
+          </div>
+
+          <!-- 作り手用：完成・消費 -->
+          <div class="flex gap-2">
+            <button onclick="updateCount('${item.id}', -1)" class="flex-1 ${item.btnSub} font-bold py-3 rounded-xl text-base shadow-sm active:scale-95 transition">
+              -1 完成 (作り手)
+            </button>
+            <button onclick="updateCount('${item.id}', -5)" class="px-3 ${item.btnSub} font-bold py-3 rounded-xl text-xs shadow-sm active:scale-95 transition">
+              -5
+            </button>
+          </div>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+
+    // リアルタイム監視 (データが変わったら自動で画面更新)
+    const ordersRef = ref(db, 'orders');
+    onValue(ordersRef, (snapshot) => {
+      const data = snapshot.val() || {};
+      items.forEach(item => {
+        const count = data[item.id] || 0;
+        const el = document.getElementById(`count-${item.id}`);
+        if (el) el.textContent = count;
+      });
+    });
+
+    // 競合を防ぐ数値更新処理 (トランザクション)
+    window.updateCount = function(itemId, amount) {
+      const itemRef = ref(db, `orders/${itemId}`);
+      runTransaction(itemRef, (currentValue) => {
+        const current = currentValue || 0;
+        const next = current + amount;
+        return next < 0 ? 0 : next;
+      }).catch(err => {
+        console.error("更新エラー:", err);
+      });
+    };
+  </script>
+</body>
+</html>
